@@ -159,17 +159,17 @@ def read_qr(filename):
 
 def server_tls_context():
     """TODO 2.3  Server TLS context for the box office: load its certificate and private key."""
-    context = ...                       # TODO 2.3: ssl.SSLContext() for a server
-    ...                                 # TODO 2.3: reject versions older than TLS 1.2 (.minimum_version)
-    ...                                 # TODO 2.3: load box.crt and box.key with .load_cert_chain()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)           # TODO 2.3
+    context.minimum_version = ssl.TLSVersion.TLSv1_2            # TODO 2.3
+    context.load_cert_chain("box.crt", "box.key")               # TODO 2.3
     return context
 
 
 def client_tls_context():
     """TODO 2.3  Client TLS context for the wallet: trust only the box office certificate."""
-    context = ...                       # TODO 2.3: ssl.SSLContext() for a client
-    ...                                 # TODO 2.3: reject versions older than TLS 1.2 (.minimum_version)
-    ...                                 # TODO 2.3: trust only box.crt, with .load_verify_locations()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)           # TODO 2.3
+    context.minimum_version = ssl.TLSVersion.TLSv1_2            # TODO 2.3
+    context.load_verify_locations("box.crt")                    # TODO 2.3
     return context
 
 
@@ -236,19 +236,21 @@ def sell(name):
 def box_office(request):
     """TODO 2.4  Handle a request {"order_code": ...}. Each order code can be used only once."""
     print(f"   [BOX OFFICE] ticket requested with order code {request['order_code']}")
-    code_hash = ...                     # TODO 2.4: SHA-256 of the order code as hex text (as in sell())
+    code_hash = hashlib.sha256(request["order_code"].encode()).hexdigest()   # TODO 2.4
     # Step 1: reject an order code that has already been used
-    ...                                 # TODO 2.4: if code_hash is in used_codes: print a message
-                                        #           and return {"error": "order code already used"}
+    if code_hash in used_codes:                                              # TODO 2.4
+        print("   [BOX OFFICE] order code already used - request refused")
+        return {"error": "order code already used"}
     # Step 2: reject an unknown order code
-    ...                                 # TODO 2.4: if code_hash is not in orders: print a message
-                                        #           and return {"error": "unknown order code"}
+    if code_hash not in orders:                                              # TODO 2.4
+        print("   [BOX OFFICE] unknown order code - request refused")
+        return {"error": "unknown order code"}
     # Step 3: mark the code as used, then return the signed ticket and its secret
-    ...                                 # TODO 2.4: add code_hash to used_codes so that it cannot be reused
-    ticket_id = ...                     # TODO 2.4: look the ticket id up in orders
+    used_codes.add(code_hash)                                                # TODO 2.4
+    ticket_id = orders[code_hash]                                            # TODO 2.4
     print(f"   [BOX OFFICE] order code accepted - sending {ticket_id}; code marked as used")
-    return ...                          # TODO 2.4: {"ticket": make_ticket(...) for the holder in names,
-                                        #            "secret": ticket_secret(ticket_id) as text with b64()}
+    return {"ticket": make_ticket(ticket_id, names[ticket_id]),              # TODO 2.4
+            "secret": b64(ticket_secret(ticket_id))}
 
 
 # ----------------------------------------------------------------- WALLET (mobile device)
@@ -260,11 +262,12 @@ class Wallet:
         """TODO 2.5  Download the ticket from the box office over TLS using a one-time order code."""
         print(f"   [WALLET]     {self.owner}: requesting ticket from the box office over TLS")
         # Step 1: send the order code to the box office over TLS
-        reply = ...                         # TODO 2.5: ask() the BOX_OFFICE {"order_code": order_code}, with tls=True
+        reply = ask(BOX_OFFICE, {"order_code": order_code}, tls=True)        # TODO 2.5
         # Step 2: if the box office rejected the request, return the reason
-        ...                                 # TODO 2.5: if "error" is in reply, return "REFUSED - " + the error
+        if "error" in reply:                                                 # TODO 2.5
+            return "REFUSED - " + reply["error"]
         # Step 3: store the ticket, and the secret as bytes
-        self.ticket, self.secret = ...      # TODO 2.5: reply["ticket"], and unb64() of reply["secret"]
+        self.ticket, self.secret = reply["ticket"], unb64(reply["secret"])   # TODO 2.5
         return "Ticket downloaded"
 
     def show(self, filename, t=None):
