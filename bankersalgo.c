@@ -117,7 +117,16 @@ int need[P][R];
 
 void calculateNeed(void)
 {
-    /* TODO 1: Write your code here */
+    /*Written by Saeedur Rahman*/
+    /* this line loops through each process from rows 0 to P-1*/
+    for (int i = 0; i < P; i++)
+    {
+        /*this line then loops through each resource type from columns 0 to R-1*/
+        for (int j = 0; j < R; j++)
+        {
+            need[i][j] = maximum[i][j] - allocation[i][j];
+        }
+    }
 }
 
 /* =================================================
