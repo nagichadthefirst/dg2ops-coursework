@@ -171,7 +171,7 @@ def server_tls_context():
 
 def client_tls_context():
     """TODO 2.3  Client TLS context for the wallet: trust only the box office certificate."""
-    # Create a TLS context that acts as a client (verifies certificate and hostname by default)
+    # Create a TLS client context
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)           # TODO 2.3
     # Refuse connections older than TLS 1.2
     context.minimum_version = ssl.TLSVersion.TLSv1_2            # TODO 2.3
@@ -254,12 +254,10 @@ def box_office(request):
         print("   [BOX OFFICE] unknown order code - request refused")
         return {"error": "unknown order code"}
     # Step 3: mark the code as used, then return the signed ticket and its secret
-    # Mark the code as used so it cannot be reused
     used_codes.add(code_hash)                                                # TODO 2.4
     # Find the ticket id that belongs to this order code
     ticket_id = orders[code_hash]                                            # TODO 2.4
     print(f"   [BOX OFFICE] order code accepted - sending {ticket_id}; code marked as used")
-    # Return the signed ticket and its TOTP secret (encoded as text)
     return {"ticket": make_ticket(ticket_id, names[ticket_id]),              # TODO 2.4
             "secret": b64(ticket_secret(ticket_id))}
 
@@ -273,14 +271,11 @@ class Wallet:
         """TODO 2.5  Download the ticket from the box office over TLS using a one-time order code."""
         print(f"   [WALLET]     {self.owner}: requesting ticket from the box office over TLS")
         # Step 1: send the order code to the box office over TLS
-        # Send the order code to the box office over TLS
         reply = ask(BOX_OFFICE, {"order_code": order_code}, tls=True)        # TODO 2.5
         # Step 2: if the box office rejected the request, return the reason
-        # Return the error reason if the request was refused
         if "error" in reply:                                                 # TODO 2.5
             return "REFUSED - " + reply["error"]
         # Step 3: store the ticket, and the secret as bytes
-        # Store the ticket and the decoded secret
         self.ticket, self.secret = reply["ticket"], unb64(reply["secret"])   # TODO 2.5
         return "Ticket downloaded"
 
