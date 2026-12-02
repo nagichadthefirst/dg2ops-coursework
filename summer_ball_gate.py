@@ -129,15 +129,22 @@ def edit_name(ticket, new_name):
 # =============================================================================
 def totp(secret, t, step=STEP, digits=DIGITS):
     """TODO 2.1  RFC 6238: the code for time t. It changes every `step` seconds."""
-    # Step 1: the number of the time slot, packed as 8 bytes (big-endian)
-    counter = ...                       # TODO 2.1: struct.pack(">Q", ...) of the slot number int(t // step)
-    # Step 2: HMAC-SHA1 of the counter, with the secret as the key
-    mac = ...                           # TODO 2.1: hmac.new(key, data, hashlib.sha1).digest()
-    # Step 3: "dynamic truncation" (RFC 4226): the last byte gives where to take 4 bytes from
-    i = ...                             # TODO 2.1: the last byte of mac, AND 0x0F
-    number = ...                        # TODO 2.1: int.from_bytes() of the 4 bytes from i ("big"), AND 0x7FFFFFFF
-    # Step 4: keep the last `digits` digits, with leading zeros
-    return ...                          # TODO 2.1: number % 10 ** digits, as text; .zfill(digits) adds the zeros
+    # Done by ALI
+
+    # Calculate the current time slot and convert it into 8 bytes
+    counter = struct.pack(">Q", int(t // step))
+
+    # Generate an HMAC using the secret key and SHA-1
+    mac = hmac.new(secret, counter, hashlib.sha1).digest()
+
+    # Use the last four bits of the HMAC to find the starting position
+    i = mac[-1] & 0x0F
+
+    # Convert the four bytes into a non-negative integer
+    number = int.from_bytes(mac[i:i+4], "big") & 0x7FFFFFFF
+
+    # Get the required number of digits and add zeros if needed
+    return str(number % 10 ** digits).zfill(digits)
 
 
 def ticket_secret(ticket_id):              # each ticket has its own TOTP secret
@@ -146,13 +153,19 @@ def ticket_secret(ticket_id):              # each ticket has its own TOTP secret
 
 def save_qr(text, filename):
     """TODO 2.2  Save the text as a QR image."""
-    ...                                 # TODO 2.2: qrcode.make(text) gives an image with a .save(filename) method
+    # Done by ALI
+
+    # Convert the ticket information into a QR code and save it
+    qrcode.make(text).save(filename)
     print(f"   [WALLET]     QR image saved as {filename}")
 
 
 def read_qr(filename):
     """TODO 2.2  Read the text from a QR image."""
-    text, _, _ = ...                    # TODO 2.2: cv2.QRCodeDetectorAruco().detectAndDecode() of cv2.imread(filename)
+    # Done by ALI
+
+    # Read the QR image using OpenCV and get the text inside it
+    text, _, _ = cv2.QRCodeDetectorAruco().detectAndDecode(cv2.imread(filename))
     print(f"   [SCANNER]    {filename} read: {len(text)} characters")
     return text
 
@@ -281,13 +294,18 @@ class Wallet:
 
     def show(self, filename, t=None):
         """TODO 2.5  Create the QR image: ticket + "." + the code for time t."""
-        t = time.time() if t is None else t
-        # Step 1: the code for time t
-        code = ...                          # TODO 2.5: totp() of self.secret for time t
-        print(f"   [WALLET]     code at {time.strftime('%H:%M:%S', time.localtime(t))} is {code}")
-        # Step 2: save the QR image
-        ...                                 # TODO 2.5: save_qr() of self.ticket + "." + code, as filename
+        # Done by ALI
 
+        # Get the current time if no time has been provided
+        t = time.time() if t is None else t
+
+        # Generate the temporary code using the ticket secret
+        code = totp(self.secret, t)
+        print(f"   [WALLET]     code at {time.strftime('%H:%M:%S', time.localtime(t))} is {code}")
+
+        # Combine the ticket and the temporary code into one QR image
+        # This helps prevent people from using old screenshots
+        save_qr(self.ticket + "." + code, filename)
 
 # =============================================================================
 # PART 3 - GATE 3: REPEATED ENTRY (entry lists, hub, HMAC)
@@ -298,24 +316,47 @@ alerts = []          # tickets for which the hub raised a DUPLICATE ENTRY alert
 
 def make_mac(message):
     """TODO 3.2  HMAC-SHA256 of a message (a dict) using the shared GATE_KEY, as hex text."""
-    return ...                          # TODO 3.2: hmac.new(GATE_KEY, to_bytes(message), ...).hexdigest()
+    # Done by ALI
+
+    # Convert the message into bytes and generate an HMAC
+    # using the shared gate key and SHA-256
+    return hmac.new(GATE_KEY, to_bytes(message), hashlib.sha256).hexdigest()
 
 
 def hub(request):
     """TODO 3.3  Handle a gate message {"gate": n, "entries": [ticket ids], "mac": ...}."""
-    # Step 1: remove the HMAC from the message and verify it
-    mac = ...                           # TODO 3.3: remove "mac" from the message with request.pop("mac", "")
-    ...                                 # TODO 3.3: if mac does not match make_mac(request) (hmac.compare_digest):
-                                        #           print a message and return {"error": "REJECTED - bad HMAC"}
+    # Done by ALI
+
+    # Remove the HMAC from the message before checking it
+    mac = request.pop("mac", "")
+
+    # Compare the received HMAC with the one generated by the hub
+    # Reject the message if they do not match
+    if not hmac.compare_digest(mac, make_mac(request)):
+        print("   [HUB]        REJECTED - bad HMAC")
+        return {"error": "REJECTED - bad HMAC"}
+
     print(f"   [HUB]        HMAC verified: gate {request['gate']} reports {request['entries']}")
-    # Step 2: record which gates admitted each ticket; two gates indicate a duplicate entry
+
+    # Go through the tickets received from the gate
     for ticket_id in request["entries"]:
-        ...                             # TODO 3.3: gates = hub_list.setdefault(ticket_id, set());
-                                        #           if request["gate"] is not in gates, add it, and if gates
-                                        #           now has 2 entries: alerts.append(ticket_id) and print
-                                        #           "*** DUPLICATE ENTRY ... ***"
-    # Step 3: reply with the full list: ticket id -> first gate of entry
-    return ...                          # TODO 3.3: {"all": {each ticket id in hub_list: the min() of its gates}}
+
+        # Create a set for the ticket if it does not already exist
+        gates = hub_list.setdefault(ticket_id, set())
+
+        # Add the gate only if it has not already been recorded
+        if request["gate"] not in gates:
+            gates.add(request["gate"])
+
+            # If the ticket has been used at two different gates,
+            # raise a duplicate entry alert
+            if len(gates) == 2:
+                alerts.append(ticket_id)
+                print(f"   [HUB]        *** DUPLICATE ENTRY {ticket_id} ***")
+
+    # Send the full entry list back to the scanner
+    return {"all": {ticket_id: min(gates)
+                    for ticket_id, gates in hub_list.items()}}
 
 
 class Scanner:
@@ -326,49 +367,86 @@ class Scanner:
 
     def code_is_fresh(self, ticket_id, code, t):
         """TODO 2.6  Return True if the code matches the current or the previous time slot."""
-        # Step 1: the ticket secret, and the expected codes for the current and previous time slots
-        secret = ...                        # TODO 2.6: ticket_secret() of the ticket id
-        now, before = ...                   # TODO 2.6: totp() of the secret for time t, and for time t - STEP
+        # Done by ALI
+
+        # Get the secret key belonging to the ticket
+        secret = ticket_secret(ticket_id)
+
+        # Generate the codes for the current and previous time slots
+        now, before = totp(secret, t), totp(secret, t - STEP)
+
         print(f"   [SCANNER {self.gate}]  QR code value {code}; expected {now} (or previous {before})")
-        # Step 2: compare in constant time with hmac.compare_digest
-        return ...                          # TODO 2.6: True if code matches now or before (hmac.compare_digest)
+
+        # Accept the code if it matches either of the two codes
+        return hmac.compare_digest(code, now) or hmac.compare_digest(code, before)
 
     def scan(self, filename, t=None):
         """Check a QR image at this gate. Gate 1 and Gate 2 checks: TODO 2.6. Gate 3 check: TODO 3.1."""
+        # Done by ALI
+
         t = time.time() if t is None else t
         print(f"   [SCANNER {self.gate}]  scanning {filename}")
-        # Read the QR image; its text is ticket + "." + code
-        ticket, _, code = ...               # TODO 2.6: read_qr(filename), then .rpartition(".") cuts off the code
-        # Gate 1: verify the ticket signature
-        details = ...                       # TODO 2.6: check_ticket() of the ticket (TODO 1.2)
-        ...                                 # TODO 2.6: if details is None, return "INVALID - signature verification failed"
+
+        # Read the QR image and separate the ticket from the temporary code
+        ticket, _, code = read_qr(filename).rpartition(".")
+
+        # Gate 1: Check if the ticket has a valid digital signature
+        details = check_ticket(ticket)
+
+        # Reject the ticket if the signature is not valid
+        if details is None:
+            return "INVALID - signature verification failed"
+
         ticket_id = details["id"]
-        # Gate 2: verify that the code is current
-        ...                                 # TODO 2.6: if the code is not current (self.code_is_fresh),
-                                            #           return "INVALID - code expired"
-        # Gate 3: reject a ticket that has already been admitted; otherwise record it
-        ...                                 # TODO 3.1: if ticket_id is in self.seen, return
-                                            #           f"REFUSED - already admitted at Gate {self.seen[ticket_id]}"
-        ...                                 # TODO 3.1: otherwise record it: self.seen[ticket_id] = self.gate
+
+        # Gate 2: Check if the temporary code is still valid
+        # Reject expired QR codes to prevent the reuse of screenshots
+        if not self.code_is_fresh(ticket_id, code, t):
+            return "INVALID - code expired"
+
+        # Gate 3: Check if the ticket has already been used
+        if ticket_id in self.seen:
+            return f"REFUSED - already admitted at Gate {self.seen[ticket_id]}"
+
+        # Record the ticket and the gate where it was accepted
+        self.seen[ticket_id] = self.gate
+
         print(f"   [SCANNER {self.gate}]  entry list: {self.seen}")
         return "VALID - " + details["name"]
 
     def sync(self):
         """TODO 3.4  Send this gate's entries to the hub with an HMAC, and merge the entries of other gates."""
+        # Done by ALI
+
         if not self.online:
             print(f"   [SCANNER {self.gate}]  network unavailable - hub not reachable")
             return
-        # Step 1: build the message (gate number and local entries) and add its HMAC
-        mine = ...                          # TODO 3.4: the ticket ids in self.seen whose gate is self.gate
-        message = ...                       # TODO 3.4: a dict with "gate" (self.gate) and "entries" (mine)
-        message["mac"] = ...                # TODO 3.4: the HMAC of the message (TODO 3.2)
-        print(f"   [SCANNER {self.gate}]  -> HUB: local entries {mine}")
-        # Step 2: send the message, then merge the entries of other gates
-        reply = ...                         # TODO 3.4: ask() the HUB with the message (no TLS: the HMAC protects it)
-        ...                                 # TODO 3.4: for each ticket_id, gate in reply["all"].items():
-                                            #           add it to self.seen if it is new (.setdefault)
-        print(f"   [SCANNER {self.gate}]  <- HUB: entry list {self.seen}")
 
+        # Get the tickets that were accepted by this gate
+        mine = [ticket_id for ticket_id, gate in self.seen.items()
+                if gate == self.gate]
+
+        # Create a message containing the gate number and its tickets
+        message = {"gate": self.gate, "entries": mine}
+
+        # Add an HMAC to protect the message from being modified
+        message["mac"] = make_mac(message)
+
+        print(f"   [SCANNER {self.gate}]  -> HUB: local entries {mine}")
+
+        # Send the message to the hub and receive the updated entry list
+        reply = ask(HUB, message)
+
+        # Stop if the hub rejected the message (for example, a bad HMAC)
+        if "error" in reply:
+            print(f"   [SCANNER {self.gate}]  hub refused: {reply['error']}")
+            return
+
+        # Add tickets from other gates without changing existing entries
+        for ticket_id, gate in reply["all"].items():
+            self.seen.setdefault(ticket_id, gate)
+
+        print(f"   [SCANNER {self.gate}]  <- HUB: entry list {self.seen}")
 
 # =============================================================================
 # TESTS - each test reports PASS or FAIL and names the functions it checks. For a
