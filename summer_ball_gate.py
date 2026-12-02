@@ -159,16 +159,23 @@ def read_qr(filename):
 
 def server_tls_context():
     """TODO 2.3  Server TLS context for the box office: load its certificate and private key."""
+    # Written by Ismail Ahmed
+    # Create a TLS context that acts as a server
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)           # TODO 2.3
+    # Refuse connections older than TLS 1.2
     context.minimum_version = ssl.TLSVersion.TLSv1_2            # TODO 2.3
+    # Load the box office certificate and its private key
     context.load_cert_chain("box.crt", "box.key")               # TODO 2.3
     return context
 
 
 def client_tls_context():
     """TODO 2.3  Client TLS context for the wallet: trust only the box office certificate."""
+    # Create a TLS context that acts as a client (verifies certificate and hostname by default)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)           # TODO 2.3
+    # Refuse connections older than TLS 1.2
     context.minimum_version = ssl.TLSVersion.TLSv1_2            # TODO 2.3
+    # Trust only the box office certificate
     context.load_verify_locations("box.crt")                    # TODO 2.3
     return context
 
@@ -236,6 +243,7 @@ def sell(name):
 def box_office(request):
     """TODO 2.4  Handle a request {"order_code": ...}. Each order code can be used only once."""
     print(f"   [BOX OFFICE] ticket requested with order code {request['order_code']}")
+    # Hash the order code, since only hashes are stored
     code_hash = hashlib.sha256(request["order_code"].encode()).hexdigest()   # TODO 2.4
     # Step 1: reject an order code that has already been used
     if code_hash in used_codes:                                              # TODO 2.4
@@ -246,9 +254,12 @@ def box_office(request):
         print("   [BOX OFFICE] unknown order code - request refused")
         return {"error": "unknown order code"}
     # Step 3: mark the code as used, then return the signed ticket and its secret
+    # Mark the code as used so it cannot be reused
     used_codes.add(code_hash)                                                # TODO 2.4
+    # Find the ticket id that belongs to this order code
     ticket_id = orders[code_hash]                                            # TODO 2.4
     print(f"   [BOX OFFICE] order code accepted - sending {ticket_id}; code marked as used")
+    # Return the signed ticket and its TOTP secret (encoded as text)
     return {"ticket": make_ticket(ticket_id, names[ticket_id]),              # TODO 2.4
             "secret": b64(ticket_secret(ticket_id))}
 
@@ -262,11 +273,14 @@ class Wallet:
         """TODO 2.5  Download the ticket from the box office over TLS using a one-time order code."""
         print(f"   [WALLET]     {self.owner}: requesting ticket from the box office over TLS")
         # Step 1: send the order code to the box office over TLS
+        # Send the order code to the box office over TLS
         reply = ask(BOX_OFFICE, {"order_code": order_code}, tls=True)        # TODO 2.5
         # Step 2: if the box office rejected the request, return the reason
+        # Return the error reason if the request was refused
         if "error" in reply:                                                 # TODO 2.5
             return "REFUSED - " + reply["error"]
         # Step 3: store the ticket, and the secret as bytes
+        # Store the ticket and the decoded secret
         self.ticket, self.secret = reply["ticket"], unb64(reply["secret"])   # TODO 2.5
         return "Ticket downloaded"
 
