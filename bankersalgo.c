@@ -143,9 +143,38 @@ void calculateNeed(void)
 
 int validateState(void)
 {
-    /* TODO 2: Write your code here */
+    /*Written by Saeedur Rahman*/
+    /* this line checks each resource type one column at a time from 0 to R-1 */
+    for (int j = 0; j < R; j++)
+    {
+        /* first the avalable resources must not be negative */
+        if (available[j] < 0)
+            return 0;
 
-    return 0;
+        int allocatedSum = 0;
+
+        /* then it loops through every process for this resource type */
+        for (int i = 0; i < P; i++)
+        {
+            /* this line makes sure allocated and maximum are not negative */
+            if (allocation[i][j] < 0 || maximum[i][j] < 0)
+                return 0;
+
+            /* now it ensures allocation must not exceed maximum */
+            if (allocation[i][j] > maximum[i][j])
+                return 0;
+
+            allocatedSum += allocation[i][j];
+        }
+
+        /* finally, allocated + available must equal total */
+        if (allocatedSum + available[j] != total[j])
+            return 0;
+    }
+
+    return 1;
+
+
 }
 
 /* =================================================
@@ -167,9 +196,65 @@ int validateState(void)
 
 int safetyAlgorithm(int safeSequence[P])
 {
-    /* TODO 3: Write your code here */
+    /* Written by Saeedur Rahman */
+    int work[R];
+    bool finish[P];
+    int count = 0;
 
-    return 0;
+    /* this line ensures the matrix is up to date before checking */
+    calculateNeed();
+
+    /* first it initialises Work = Available */
+    for (int j = 0; j < R; j++)
+        work[j] = available[j];
+
+    /* then it marks all processes as unfinished */
+    for (int i = 0; i < P; i++)
+        finish[i] = false;
+
+    /* it repeats until all P processes have finished */
+    while (count < P)
+    {
+        bool found = false;
+
+        for (int i = 0; i < P; i++)
+        {
+            if (!finish[i])
+            {
+                /* next it checks if Need[i] <= Work for all resources */
+                bool canRun = true;
+
+                for (int j = 0; j < R; j++)
+                {
+                    if (need[i][j] > work[j])
+                    {
+                        canRun = false;
+                        break;
+                    }
+                }
+
+                if (canRun)
+                {
+                    /* now it pretends the process finishes and adds its allocation to work*/
+                    for (int j = 0; j < R; j++)
+                        work[j] += allocation[i][j];
+
+                    /* finally it saves the PID (process id) in safeSequence and marks it as complete */
+                    safeSequence[count++] = i;
+                    finish[i] = true;
+                    found = true;
+                }
+            }
+        }
+
+        /* if we looped through everything and nothing could run, the state is marked as UNSAFE */
+        if (!found)
+            return 0;
+    }
+
+    /* all processes finished safely so 1 is returned*/
+    return 1;
+
 }
 
 /* =================================================
