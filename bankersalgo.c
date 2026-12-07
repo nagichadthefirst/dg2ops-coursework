@@ -274,8 +274,72 @@ int safetyAlgorithm(int safeSequence[P])
 
 int requestResources(int pid, int request[R])
 {
-    /* TODO 4: Write your code here */
+    /* Written by Saeedur Rahman */
 
+    /* first it needs to validate process ID which must be from 0 to P-1 */
+    if (pid < 0 || pid >= P)
+    {
+        printf("Invalid process ID\n");
+        return 0;
+    }
+
+    /* then the line below ensures the need matrix is up to date */
+    calculateNeed();
+
+    /* this is combining steps 2 and 3 from the requirements list  in TODO 4 where "Check Request <= Need, and Request <= Available" */
+    for (int j = 0; j < R; j++)
+    {
+        if (request[j] < 0)
+        {
+            printf("Invalid negative request\n");
+            return 0;
+        }
+
+        if (request[j] > need[pid][j])
+        {
+            printf("Error: Request exceeds process maximum need\n");
+            return 0;
+        }
+
+        if (request[j] > available[j])
+        {
+            printf("Error: Resources not available\n");
+            return 0;
+        }
+    }
+
+    /* here, this for loop temporarily allocates resources */
+    for (int j = 0; j < R; j++)
+    {
+        available[j] -= request[j];
+        allocation[pid][j] += request[j];
+        need[pid][j] -= request[j];
+    }
+
+    /* then it checks if the resulting state is safe */
+    int safeSequence[P];
+
+    if (safetyAlgorithm(safeSequence))
+    {
+        /* now it keeps allocation and reports safe sequence */
+        printf("\nSystem remains SAFE\n");
+        printf("Safe Sequence: ");
+        for (int i = 0; i < P; i++)
+            printf("P%d ", safeSequence[i]);
+        printf("\n\n");
+        return 1;
+    }
+
+    /* if its an unsafe state, then it rolls back to the temporary allocation */
+    for (int j = 0; j < R; j++)
+    {
+        available[j] += request[j];
+        allocation[pid][j] -= request[j];
+        need[pid][j] += request[j];
+    }
+
+    printf("\nUNSAFE STATE!\n");
+    printf("Allocation rolled back\n");
     return 0;
 }
 
@@ -293,9 +357,31 @@ int requestResources(int pid, int request[R])
 
 int releaseResources(int pid, int release[R])
 {
-    /* TODO 5: Write your code here */
+    /* Written by Saeedur Rahman */
 
-    return 0;
+    /* first it ensures that the process ID is valid*/
+    if (pid < 0 || pid >= P)
+        return 0;
+
+    /* now, it rejects negative amounts or more than what the process actually holds */
+    for (int j = 0; j < R; j++)
+    {
+        if (release[j] < 0 || release[j] > allocation[pid][j])
+            return 0;
+    }
+
+    /* then it removes released resources from allocation and returns them to available */
+    for (int j = 0; j < R; j++)
+    {
+        allocation[pid][j] -= release[j];
+        available[j] += release[j];
+    }
+
+    /* then it updates the need matrix to match the new allocation */
+    calculateNeed();
+
+    /* finally, it returns 1 to confirm the release was successful */
+    return 1;
 }
 
 /* =================================================
@@ -314,7 +400,48 @@ int releaseResources(int pid, int release[R])
 
 void displayState(void)
 {
-    /* TODO 6: Write your code here */
+    /* Written by Saeedur Rahman */
+
+    /* first it calculates need so the table is accurate even if option 1 is run first */
+    calculateNeed();
+
+    /* then it prints the formatted table header */
+    printf("\n===========================================\n");
+    printf("%-10s%-13s%-10s%s\n", "Process", "Allocation", "Maximum", "Need");
+
+    /* next it loops through each process row from P0 to P4 */
+    for (int i = 0; i < P; i++)
+    {
+        printf("P%-9d", i);
+
+        /* then it prints allocation values */
+        for (int j = 0; j < R; j++)
+            printf("%d ", allocation[i][j]);
+        printf("       ");
+
+        /* then it prints the maximum values */
+        for (int j = 0; j < R; j++)
+            printf("%d ", maximum[i][j]);
+        printf("    ");
+
+        /* then it prints the need values */
+        for (int j = 0; j < R; j++)
+            printf("%d ", need[i][j]);
+
+        printf("\n");
+    }
+
+    /* finally, it displays current available resources */
+    printf("\nAvailable Resources: ");
+    for (int j = 0; j < R; j++)
+        printf("%d ", available[j]);
+
+    /* and system Total resources */
+    printf("\nTotal Resources: ");
+    for (int j = 0; j < R; j++)
+        printf("%d ", total[j]);
+
+    printf("\n===========================================\n");
 }
 
 /* =================================================
